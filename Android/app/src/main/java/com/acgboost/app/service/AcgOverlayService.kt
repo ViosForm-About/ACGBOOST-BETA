@@ -8,6 +8,9 @@ import android.app.Service
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.hardware.display.DisplayManager
+import android.view.Display
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -77,12 +80,8 @@ class AcgOverlayService : Service() {
                 lastFrameNs = frameTimeNanos
             }
 
-            val refreshRate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                display?.refreshRate ?: 60f
-            } else {
-                @Suppress("DEPRECATION")
-                windowManager.defaultDisplay.refreshRate
-            }.coerceAtLeast(30f)
+            val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+            val refreshRate = (dm?.getDisplay(Display.DEFAULT_DISPLAY)?.refreshRate ?: 60f).coerceAtLeast(30f)
 
             val expectedFrameNs = (1_000_000_000.0 / refreshRate).toLong()
             val frameDeltaNs = frameTimeNanos - lastFrameNs
@@ -128,10 +127,24 @@ class AcgOverlayService : Service() {
         netMonitor = NetworkMonitor(this)
 
         createNotificationChannel()
-        startForeground(NOTIF_ID, buildNotification())
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIF_ID, buildNotification())
+            }
+        } catch (_: Exception) {
+            try { startForeground(NOTIF_ID, buildNotification()) } catch (_: Exception) {}
+        }
 
-        setupEdgeHandle()
-        setupTopHud()
+        try {
+            setupEdgeHandle()
+            setupTopHud()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Izin Overlay belum aktif: ${e.message}", Toast.LENGTH_SHORT).show()
+            stopSelf()
+            return
+        }
         monitor.applyDnd(prefs.isDndActive())
         Choreographer.getInstance().postFrameCallback(frameCallback)
         handler.post(statsRunnable)
@@ -492,9 +505,9 @@ class AcgOverlayService : Service() {
         handler.removeCallbacksAndMessages(null)
         pingExecutor.shutdownNow()
         Choreographer.getInstance().removeFrameCallback(frameCallback)
-        edgeHandleView?.let { windowManager.removeView(it) }
-        topHudView?.let { windowManager.removeView(it) }
-        sidebarPanelView?.let { windowManager.removeView(it) }
+        edgeHandleView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        topHudView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        sidebarPanelView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
