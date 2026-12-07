@@ -92,7 +92,7 @@ class NetworkMonitor(private val context: Context) {
         return try {
             val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
             val info = wm.connectionInfo
-            val rawSsid = info?.ssid?.replace(""", "") ?: "<unknown ssid>"
+            val rawSsid = info?.ssid?.trim('"') ?: "<unknown ssid>"
             val ssid = if (rawSsid == "<unknown ssid>" || rawSsid.isBlank()) {
                 if (PermissionHelper.hasLocationPermission(context)) "Wi-Fi Terhubung" else "Wi-Fi (Izin Lokasi OFF)"
             } else {
