@@ -1,0 +1,59 @@
+name: Build ACGBOOST Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Android
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug & Release Unsigned APK
+        run: |
+          gradle assembleDebug assembleRelease --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/ACGBOOST-debug.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/apk/release/ACGBOOST-unsigned.apk
+
+      - name: Upload APK Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ACGBOOST-Android-APK
+          path: |
+            Android/app/build/outputs/apk/debug/ACGBOOST-debug.apk
+            Android/app/build/outputs/apk/release/ACGBOOST-unsigned.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0.${{ github.run_number }}
+          name: ACGBOOST Android v2.0.${{ github.run_number }}
+          body: |
+            **ACGBOOST** — Real Game Turbo & Network Monitor (All Android 7.0 - 15)
+            Developer: Thanks To : KepinUajaBro
+          files: |
+            Android/app/build/outputs/apk/debug/ACGBOOST-debug.apk
+            Android/app/build/outputs/apk/release/ACGBOOST-unsigned.apk

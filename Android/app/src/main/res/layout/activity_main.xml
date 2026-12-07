@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#050507"
+    android:padding="18dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:text="@string/app_name"
+            android:textColor="#00E5FF"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:text="@string/developer_credit"
+            android:textColor="#64748B"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tvDeviceInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="end"
+            android:text="Device: --"
+            android:textColor="#CBD5E1"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tvNetworkInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="end"
+            android:text="Internet: Mendeteksi..."
+            android:textColor="#34D399"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/tvRamInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="end"
+            android:text="RAM: --"
+            android:textColor="#F8FAFC"
+            android:textSize="13.5sp" />
+
+        <TextView
+            android:id="@+id/tvCpuInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="end"
+            android:text="CPU: --"
+            android:textColor="#94A3B8"
+            android:textSize="13.5sp" />
+
+        <TextView
+            android:id="@+id/tvStorageInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="end"
+            android:text="Storage: --"
+            android:textColor="#38BDF8"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/tvPermStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="end"
+            android:text="Izin: --"
+            android:textColor="#FBBF24"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+            <Button android:id="@+id/btnPermOverlay" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Overlay" android:textSize="11sp" />
+            <Button android:id="@+id/btnPermUsage" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Usage" android:textSize="11sp" />
+            <Button android:id="@+id/btnPermDnd" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="DND" android:textSize="11sp" />
+            <Button android:id="@+id/btnPermBattery" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Battery" android:textSize="11sp" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnToggleService"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="Aktifkan ACGBOOST" />
+
+        <TextView
+            android:id="@+id/tvModeStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:gravity="end"
+            android:text="Mode: GAMING MODE"
+            android:textColor="#38BDF8"
+            android:textSize="14sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+            <Button android:id="@+id/btnGamingMode" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="6dp" android:layout_weight="1" android:text="Gaming Mode" />
+            <Button android:id="@+id/btnCustomMode" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:layout_weight="1" android:text="Custom Mode" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/layoutCustomToggles"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+            <Switch android:id="@+id/swCustomAutoClear" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Auto Clear Sampah Tiap 7 Menit" android:textColor="#FFFFFF" />
+            <Switch android:id="@+id/swCustomFps" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="FPS Mode (Layar Atas)" android:textColor="#FFFFFF" />
+            <Switch android:id="@+id/swCustomCpuRam" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Data CPU &amp; RAM (Layar Atas)" android:textColor="#FFFFFF" />
+            <Switch android:id="@+id/swCustomNet" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Internet WiFi/Paketan &amp; Mbps (Layar Atas)" android:textColor="#FFFFFF" />
+            <Switch android:id="@+id/swCustomDnd" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Blokir Notifikasi (DND)" android:textColor="#FFFFFF" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:orientation="horizontal">
+            <Button android:id="@+id/btnTabScreen" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="6dp" android:layout_weight="1" android:text="1. Pintasan Layar" />
+            <Button android:id="@+id/btnTabApps" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:layout_weight="1" android:text="2. Aplikasi" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/layoutTabScreen"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical">
+            <Switch android:id="@+id/swEdgeShortcut" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Pintasan Geser dari Tepi Kiri" android:textColor="#FFFFFF" />
+            <Switch android:id="@+id/swTopHud" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Tampilkan HUD di Layar Atas" android:textColor="#FFFFFF" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:gravity="end" android:text="Posisi Vertikal Handle Kiri" android:textColor="#94A3B8" />
+            <SeekBar android:id="@+id/seekEdgePosY" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="85" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:gravity="end" android:text="Transparansi Handle Kiri" android:textColor="#94A3B8" />
+            <SeekBar android:id="@+id/seekEdgeOpacity" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/layoutTabApps"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+            <Switch android:id="@+id/swOnlyWhitelisted" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktifkan Hanya di Aplikasi Terpilih" android:textColor="#FFFFFF" />
+            <LinearLayout android:id="@+id/layoutAppList" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="vertical" />
+        </LinearLayout>
+
+    </LinearLayout>
+</ScrollView>

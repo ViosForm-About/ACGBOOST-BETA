@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.ACGBOOST" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#00E5FF</item>
+        <item name="android:windowBackground">#050507</item>
+        <item name="android:statusBarColor">#050507</item>
+        <item name="android:navigationBarColor">#050507</item>
+    </style>
+</resources>

@@ -1,0 +1,15 @@
+name: ACGBOOST
+options:
+  bundleIdPrefix: com.acgboost
+targets:
+  ACGBOOST:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources: [Sources]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.acgboost.ios
+      MARKETING_VERSION: "2.0.0"
+      CURRENT_PROJECT_VERSION: "1"
+      INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+      INFOPLIST_KEY_CFBundleDisplayName: ACGBOOST
