@@ -97,7 +97,7 @@ class MainActivity : AppCompatActivity() {
 
             val svcIntent = Intent(this, AcgOverlayService::class.java)
             if (!prefs.serviceEnabled) {
-                ContextCompat.startForegroundService(this, svcIntent)
+                try { ContextCompat.startForegroundService(this, svcIntent) } catch (e: Exception) { Toast.makeText(this, "Gagal memulai service: ${e.message}", Toast.LENGTH_LONG).show(); return@setOnClickListener }
                 prefs.serviceEnabled = true
                 Toast.makeText(this, "${getString(R.string.app_name)} Aktif! Geser dari tepi kiri.", Toast.LENGTH_SHORT).show()
             } else {
@@ -226,32 +226,43 @@ class MainActivity : AppCompatActivity() {
             refreshServiceIfRunning()
         }
 
-        val pm = packageManager
-        val apps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.getInstalledApplications(0)
-        }.filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
-            .sortedBy { pm.getApplicationLabel(it).toString() }
+        Thread {
+            val pm = packageManager
+            val apps = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getInstalledApplications(0)
+                }.filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
+                    .map { Pair(pm.getApplicationLabel(it).toString(), it.packageName) }
+                    .sortedBy { it.first.lowercase() }
+            } catch (_: Exception) {
+                emptyList()
+            }
 
-        layoutAppList.removeAllViews()
-        val selected = prefs.whitelistedPackages.toMutableSet()
-        for (app in apps) {
-            val label = pm.getApplicationLabel(app).toString()
-            val sw = Switch(this).apply {
-                text = "$label (${app.packageName})"
-                setTextColor(0xFFE2E8F0.toInt())
-                isChecked = selected.contains(app.packageName)
-                setPadding(0, 12, 0, 12)
-                setOnCheckedChangeListener { _, isChecked ->
-                    if (isChecked) selected.add(app.packageName) else selected.remove(app.packageName)
-                    prefs.whitelistedPackages = selected
-                    refreshServiceIfRunning()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                layoutAppList.removeAllViews()
+                val selected = prefs.whitelistedPackages.toMutableSet()
+                for ((label, pkg) in apps) {
+                    val sw = Switch(this).apply {
+                        text = "$label ($pkg)"
+                        setTextColor(0xFFE2E8F0.toInt())
+                        textSize = 13f
+                        isFocusable = false
+                        isChecked = selected.contains(pkg)
+                        setPadding(8, 16, 8, 16)
+                        setOnCheckedChangeListener { _, isChecked ->
+                            if (isChecked) selected.add(pkg) else selected.remove(pkg)
+                            prefs.whitelistedPackages = selected
+                            refreshServiceIfRunning()
+                        }
+                    }
+                    layoutAppList.addView(sw)
                 }
             }
-            layoutAppList.addView(sw)
-        }
+        }.start()
     }
 
     private fun updateModeUi() {
