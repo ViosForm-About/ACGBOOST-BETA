@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
+import android.os.PowerManager
 import android.os.StatFs
 import com.acgboost.app.util.PermissionHelper
 import java.io.File
@@ -23,7 +24,9 @@ data class SystemStats(
     val cpuLoadPercent: Int,
     val cpuFreqGhz: Float,
     val cpuCores: Int,
+    val gpuLoadPercent: Int,
     val tempCelsius: Float,
+    val thermalStatusLabel: String,
     val batteryPercent: Int,
     val usedStorageGb: Float,
     val totalStorageGb: Float,
@@ -58,16 +61,22 @@ class SystemMonitor(private val context: Context) {
         val usedStorageGb = usedStorage / (1024f * 1024f * 1024f)
         val storagePct = ((usedStorage / totalStorage) * 100f).roundToInt().coerceIn(0, 100)
 
-        val (temp, batteryPct) = readBatteryStats()
+        val (batTemp, batteryPct) = readBatteryStats()
+        val socTemp = readThermalZoneTemp() ?: batTemp
+        val (cpuPct, maxCurGhz, cores) = readRealCpuUsageAndFreq()
+        val gpuPct = readGpuBusyPercent()
+        val thermalLabel = readThermalStatusLabel()
 
         return SystemStats(
             usedRamGb = usedGb,
             totalRamGb = totalGb,
             ramPercent = ramPct,
-            cpuLoadPercent = readCpuLoadPercent(),
-            cpuFreqGhz = readMaxCurrentCpuFreqGhz(),
-            cpuCores = Runtime.getRuntime().availableProcessors(),
-            tempCelsius = temp,
+            cpuLoadPercent = cpuPct,
+            cpuFreqGhz = maxCurGhz,
+            cpuCores = cores,
+            gpuLoadPercent = gpuPct,
+            tempCelsius = socTemp,
+            thermalStatusLabel = thermalLabel,
             batteryPercent = batteryPct,
             usedStorageGb = usedStorageGb,
             totalStorageGb = totalStorageGb,
@@ -77,12 +86,54 @@ class SystemMonitor(private val context: Context) {
         )
     }
 
-    private fun readCpuLoadPercent(): Int {
+    private fun readRealCpuUsageAndFreq(): Triple<Int, Float, Int> {
+        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        var maxCurKhz = 0L
+        var sumRatio = 0f
+        var measuredCores = 0
+
+        for (i in 0 until cores) {
+            try {
+                val curFile = File("/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq")
+                val minFile = File("/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_min_freq")
+                val maxFile = File("/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_max_freq")
+
+                if (curFile.exists() && curFile.canRead()) {
+                    val cur = curFile.readText().trim().toLongOrNull() ?: 0L
+                    if (cur > maxCurKhz) maxCurKhz = cur
+                    val min = if (minFile.canRead()) minFile.readText().trim().toLongOrNull() ?: 300_000L else 300_000L
+                    val max = if (maxFile.canRead()) maxFile.readText().trim().toLongOrNull() ?: 2_400_000L else 2_400_000L
+                    val span = (max - min).coerceAtLeast(1L)
+                    val ratio = ((cur - min).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+                    sumRatio += ratio
+                    measuredCores++
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        val procStatPct = readProcStatPercent()
+        val freqPct = if (measuredCores > 0) ((sumRatio / measuredCores) * 100f).roundToInt() else -1
+        val loadAvgPct = readLoadAvgPercent(cores)
+
+        val finalPct = when {
+            procStatPct != null -> procStatPct
+            freqPct >= 0 && loadAvgPct >= 0 -> ((freqPct * 0.65f) + (loadAvgPct * 0.35f)).roundToInt()
+            freqPct >= 0 -> freqPct
+            loadAvgPct >= 0 -> loadAvgPct
+            else -> 25
+        }.coerceIn(1, 100)
+
+        val ghz = if (maxCurKhz > 0L) maxCurKhz / 1_000_000f else 1.80f
+        return Triple(finalPct, ghz, cores)
+    }
+
+    private fun readProcStatPercent(): Int? {
         return try {
             RandomAccessFile("/proc/stat", "r").use { reader ->
-                val line = reader.readLine() ?: return estimateLoadFromFreq()
+                val line = reader.readLine() ?: return null
                 val toks = line.trim().split(Regex("\\s+"))
-                if (toks.size < 5) return estimateLoadFromFreq()
+                if (toks.size < 5) return null
                 val user = toks[1].toLong()
                 val nice = toks[2].toLong()
                 val system = toks[3].toLong()
@@ -99,34 +150,71 @@ class SystemMonitor(private val context: Context) {
                     (((diffTotal - diffIdle).toFloat() / diffTotal.toFloat()) * 100f)
                         .roundToInt()
                         .coerceIn(1, 100)
-                } else {
-                    estimateLoadFromFreq()
-                }
+                } else null
             }
         } catch (_: Exception) {
-            estimateLoadFromFreq()
+            null
         }
     }
 
-    private fun estimateLoadFromFreq(): Int {
-        val cur = readMaxCurrentCpuFreqGhz()
-        return ((cur / 3.0f) * 100f).roundToInt().coerceIn(12, 95)
+    private fun readLoadAvgPercent(cores: Int): Int {
+        return try {
+            val txt = File("/proc/loadavg").readText().trim()
+            val load1m = txt.split(Regex("\\s+")).firstOrNull()?.toFloatOrNull() ?: return -1
+            ((load1m / cores.toFloat()) * 100f).roundToInt().coerceIn(1, 100)
+        } catch (_: Exception) {
+            -1
+        }
     }
 
-    private fun readMaxCurrentCpuFreqGhz(): Float {
-        var maxKhz = 0L
-        val cores = Runtime.getRuntime().availableProcessors()
-        for (i in 0 until cores) {
+    private fun readGpuBusyPercent(): Int {
+        return try {
+            val f = File("/sys/class/kgsl/kgsl-3d0/gpubusy")
+            if (!f.exists() || !f.canRead()) return -1
+            val parts = f.readText().trim().split(Regex("\\s+"))
+            if (parts.size >= 2) {
+                val busy = parts[0].toFloatOrNull() ?: return -1
+                val total = parts[1].toFloatOrNull() ?: return -1
+                if (total > 0f) ((busy / total) * 100f).roundToInt().coerceIn(0, 100) else -1
+            } else -1
+        } catch (_: Exception) {
+            -1
+        }
+    }
+
+    private fun readThermalZoneTemp(): Float? {
+        for (i in 0..8) {
             try {
-                val f = File("/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq")
+                val f = File("/sys/class/thermal/thermal_zone$i/temp")
                 if (f.exists() && f.canRead()) {
-                    val khz = f.readText().trim().toLongOrNull() ?: 0L
-                    if (khz > maxKhz) maxKhz = khz
+                    val raw = f.readText().trim().toFloatOrNull() ?: continue
+                    val c = if (raw > 1000f) raw / 1000f else if (raw > 150f) raw / 10f else raw
+                    if (c in 20f..105f) return c
                 }
             } catch (_: Exception) {
             }
         }
-        return if (maxKhz > 0L) maxKhz / 1_000_000f else 1.85f
+        return null
+    }
+
+    private fun readThermalStatusLabel(): String {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            return try {
+                val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+                when (pm.currentThermalStatus) {
+                    PowerManager.THERMAL_STATUS_NONE -> "Normal"
+                    PowerManager.THERMAL_STATUS_LIGHT -> "Hangat"
+                    PowerManager.THERMAL_STATUS_MODERATE -> "Panas"
+                    PowerManager.THERMAL_STATUS_SEVERE,
+                    PowerManager.THERMAL_STATUS_CRITICAL,
+                    PowerManager.THERMAL_STATUS_EMERGENCY -> "Throttle!"
+                    else -> "Normal"
+                }
+            } catch (_: Exception) {
+                "Normal"
+            }
+        }
+        return "Normal"
     }
 
     private fun readBatteryStats(): Pair<Float, Int> {
