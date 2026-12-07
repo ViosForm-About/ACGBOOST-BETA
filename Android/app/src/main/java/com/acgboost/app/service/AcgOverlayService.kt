@@ -34,6 +34,7 @@ import com.acgboost.app.monitor.SystemMonitor
 import com.acgboost.app.ui.MainActivity
 import java.util.concurrent.Executors
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class AcgOverlayService : Service() {
 
@@ -60,21 +61,46 @@ class AcgOverlayService : Service() {
     private var countdownText: TextView? = null
 
     private var currentFps = 60
+    private var jankCountSec = 0
     private var currentPingMs = 24
     private var frameCount = 0
-    private var lastFpsTimeNs = 0L
+    private var lastFrameNs = 0L
+    private var lastFpsWindowNs = 0L
     private var autoClearRemainingSec = AUTO_CLEAR_INTERVAL_SEC
     private var tickCounter = 0
 
+    // Real frame-time & jank measurement (detects actual UI/system stutter & frame drops)
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
-            if (lastFpsTimeNs == 0L) lastFpsTimeNs = frameTimeNanos
+            if (lastFpsWindowNs == 0L) {
+                lastFpsWindowNs = frameTimeNanos
+                lastFrameNs = frameTimeNanos
+            }
+
+            val refreshRate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display?.refreshRate ?: 60f
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay.refreshRate
+            }.coerceAtLeast(30f)
+
+            val expectedFrameNs = (1_000_000_000.0 / refreshRate).toLong()
+            val frameDeltaNs = frameTimeNanos - lastFrameNs
+            if (lastFrameNs > 0L && frameDeltaNs > (expectedFrameNs * 1.65).toLong()) {
+                val missed = ((frameDeltaNs / expectedFrameNs) - 1).toInt().coerceAtLeast(1)
+                jankCountSec += missed
+            }
+            lastFrameNs = frameTimeNanos
             frameCount++
-            val elapsedNs = frameTimeNanos - lastFpsTimeNs
-            if (elapsedNs >= 1_000_000_000L) {
-                currentFps = ((frameCount * 1_000_000_000L) / elapsedNs).toInt().coerceIn(1, 144)
+
+            val windowElapsed = frameTimeNanos - lastFpsWindowNs
+            if (windowElapsed >= 1_000_000_000L) {
+                val rawFps = ((frameCount * 1_000_000_000.0) / windowElapsed).roundToInt()
+                val effectiveFps = (rawFps - (jankCountSec * 2)).coerceIn(1, refreshRate.toInt())
+                currentFps = effectiveFps
                 frameCount = 0
-                lastFpsTimeNs = frameTimeNanos
+                jankCountSec = 0
+                lastFpsWindowNs = frameTimeNanos
             }
             Choreographer.getInstance().postFrameCallback(this)
         }
@@ -130,12 +156,11 @@ class AcgOverlayService : Service() {
 
     private fun setupEdgeHandle() {
         val handle = View(this).apply {
-            val bg = GradientDrawable().apply {
-                setColor(Color.parseColor("#0D0F14"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0B0D13"))
                 cornerRadii = floatArrayOf(0f, 0f, 18f, 18f, 18f, 18f, 0f, 0f)
                 setStroke(3, Color.parseColor("#00E5FF"))
             }
-            background = bg
             alpha = prefs.edgeOpacityPercent / 100f
         }
 
@@ -144,8 +169,8 @@ class AcgOverlayService : Service() {
         val yOffset = (screenHeight * (prefs.edgePositionYPercent / 100f)).toInt()
 
         val params = WindowManager.LayoutParams(
-            (10 * density).toInt(),
-            (76 * density).toInt(),
+            (11 * density).toInt(),
+            (78 * density).toInt(),
             overlayLayoutType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -165,7 +190,7 @@ class AcgOverlayService : Service() {
                 }
                 MotionEvent.ACTION_UP -> {
                     val deltaX = event.rawX - startX
-                    if (deltaX > 30 || abs(deltaX) < 12) {
+                    if (deltaX > 28 || abs(deltaX) < 12) {
                         toggleSidebarPanel()
                     }
                     true
@@ -181,9 +206,9 @@ class AcgOverlayService : Service() {
     private fun setupTopHud() {
         val hud = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(24, 10, 24, 10)
+            setPadding(26, 11, 26, 11)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#EB050507"))
+                setColor(Color.parseColor("#EC050507"))
                 cornerRadius = 32f
                 setStroke(2, Color.parseColor("#1E293B"))
             }
@@ -214,6 +239,34 @@ class AcgOverlayService : Service() {
         refreshOverlayVisibilityAndStyle()
     }
 
+    private fun makeBorderedBox(): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(Color.parseColor("#0D1017"))
+            cornerRadius = 22f
+            setStroke(2, Color.parseColor("#1E293B"))
+        }
+    }
+
+    private fun makeActionBtn(label: String, strokeHex: String, fillHex: String, textHex: String): Button {
+        return Button(this).apply {
+            text = label
+            textSize = 12f
+            isAllCaps = false
+            setTextColor(Color.parseColor(textHex))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(fillHex))
+                cornerRadius = 20f
+                setStroke(2, Color.parseColor(strokeHex))
+            }
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = 14
+            layoutParams = lp
+        }
+    }
+
     private fun toggleSidebarPanel() {
         if (sidebarPanelView != null) {
             windowManager.removeView(sidebarPanelView)
@@ -223,7 +276,7 @@ class AcgOverlayService : Service() {
 
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(36, 36, 36, 36)
+            setPadding(34, 34, 34, 34)
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#F5050507"))
                 cornerRadii = floatArrayOf(0f, 0f, 36f, 36f, 36f, 36f, 0f, 0f)
@@ -244,32 +297,46 @@ class AcgOverlayService : Service() {
             setTextColor(Color.parseColor("#64748B"))
             textSize = 11f
             gravity = Gravity.END
-            setPadding(0, 2, 0, 10)
+            setPadding(0, 2, 0, 14)
         }
         panel.addView(credit)
+
+        val statsBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 18, 24, 18)
+            background = makeBorderedBox()
+        }
 
         val statsTv = TextView(this).apply {
             setTextColor(Color.parseColor("#E2E8F0"))
             textSize = 11.5f
             gravity = Gravity.END
-            setPadding(0, 8, 0, 12)
         }
-        panel.addView(statsTv)
+        statsBox.addView(statsTv)
         sidebarStatsText = statsTv
 
         val timerTv = TextView(this).apply {
             setTextColor(Color.parseColor("#38BDF8"))
-            textSize = 12f
+            textSize = 11.5f
             gravity = Gravity.END
-            setPadding(0, 0, 0, 12)
+            setPadding(0, 10, 0, 0)
         }
-        panel.addView(timerTv)
+        statsBox.addView(timerTv)
         countdownText = timerTv
+        panel.addView(statsBox)
 
         val gamingSwitch = Switch(this).apply {
             text = "Gaming Mode (All ON)"
             setTextColor(Color.WHITE)
             isChecked = prefs.mode == BoostMode.GAMING
+            setPadding(20, 20, 20, 20)
+            background = makeBorderedBox()
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = 16
+            layoutParams = lp
             setOnCheckedChangeListener { _, isChecked ->
                 prefs.mode = if (isChecked) BoostMode.GAMING else BoostMode.CUSTOM
                 monitor.applyDnd(prefs.isDndActive())
@@ -278,8 +345,7 @@ class AcgOverlayService : Service() {
         }
         panel.addView(gamingSwitch)
 
-        val boostBtn = Button(this).apply {
-            text = "Bersihkan Sampah & Boost"
+        val boostBtn = makeActionBtn("🧹 Bersihkan Sampah & Boost", "#00E5FF", "#0A2229", "#00E5FF").apply {
             setOnClickListener {
                 val (procs, freed) = monitor.clearJunkAndBoostRam()
                 autoClearRemainingSec = AUTO_CLEAR_INTERVAL_SEC
@@ -292,14 +358,13 @@ class AcgOverlayService : Service() {
         }
         panel.addView(boostBtn)
 
-        val closeBtn = Button(this).apply {
-            text = "Tutup Panel"
+        val closeBtn = makeActionBtn("Tutup Panel", "#334155", "#0D1017", "#CBD5E1").apply {
             setOnClickListener { toggleSidebarPanel() }
         }
         panel.addView(closeBtn)
 
         val params = WindowManager.LayoutParams(
-            (290 * resources.displayMetrics.density).toInt(),
+            (295 * resources.displayMetrics.density).toInt(),
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayLayoutType(),
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -345,6 +410,7 @@ class AcgOverlayService : Service() {
         if (prefs.isCpuRamActive()) {
             hudParts.add("CPU ${stats.cpuLoadPercent}%")
             hudParts.add("RAM ${"%.1f".format(stats.usedRamGb)}/${"%.1f".format(stats.totalRamGb)}GB")
+            hudParts.add("${stats.tempCelsius.toInt()}°C")
         }
         if (prefs.isNetworkActive()) {
             hudParts.add("${net.name} • ${currentPingMs}ms")
@@ -354,10 +420,11 @@ class AcgOverlayService : Service() {
 
         sidebarStatsText?.text = buildString {
             appendLine("Mode: ${if (prefs.mode == BoostMode.GAMING) "GAMING MODE" else "CUSTOM"}")
-            appendLine("FPS: $currentFps FPS • Ping: ${currentPingMs}ms")
+            appendLine("FPS: $currentFps FPS • Suhu: ${stats.tempCelsius.toInt()}°C (${stats.thermalStatusLabel})")
             appendLine("Internet: ${net.name} (${net.statusDetail})")
             appendLine("Speed: ↓ ${"%.2f".format(net.downMbps)} Mbps • ↑ ${"%.2f".format(net.upMbps)} Mbps")
             appendLine("CPU: ${stats.cpuLoadPercent}% @ ${"%.2f".format(stats.cpuFreqGhz)} GHz (${stats.cpuCores} Core)")
+            if (stats.gpuLoadPercent >= 0) appendLine("GPU Busy: ${stats.gpuLoadPercent}%")
             appendLine("RAM: ${"%.2f".format(stats.usedRamGb)} / ${"%.2f".format(stats.totalRamGb)} GB (${stats.ramPercent}%)")
             append("Storage: ${"%.1f".format(stats.usedStorageGb)} / ${"%.1f".format(stats.totalStorageGb)} GB")
         }
