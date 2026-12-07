@@ -25,7 +25,7 @@ jobs:
           distribution: 'temurin'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.7'
 
@@ -36,7 +36,7 @@ jobs:
           cp app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/apk/release/ACGBOOST-unsigned.apk
 
       - name: Upload APK Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ACGBOOST-Android-APK
           path: |
@@ -44,14 +44,8 @@ jobs:
             Android/app/build/outputs/apk/release/ACGBOOST-unsigned.apk
 
       - name: Publish GitHub Release
-        continue-on-error: true
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v2.0.${{ github.run_number }}
-          name: ACGBOOST Android v2.0.${{ github.run_number }}
-          body: |
-            **ACGBOOST** — Real Game Turbo & Network Monitor (All Android 7.0 - 15)
-            Developer: Thanks To : KepinUajaBro
-          files: |
-            Android/app/build/outputs/apk/debug/ACGBOOST-debug.apk
-            Android/app/build/outputs/apk/release/ACGBOOST-unsigned.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v2.1.${{ github.run_number }}"
+          gh release create "$TAG"             app/build/outputs/apk/debug/ACGBOOST-debug.apk             app/build/outputs/apk/release/ACGBOOST-unsigned.apk             --title "ACGBOOST $TAG"             --notes "ACGBOOST Real Game Turbo (Thanks To : KepinUajaBro)" || echo "Release skipped (check repo workflow permissions)"
